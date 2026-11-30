@@ -66,6 +66,7 @@ final class PxcConnection: @unchecked Sendable {
     private var configured = false
     private var mediaStarted = false
     private var frameRequested = false
+    private var frameRequests = 0
     private var negotiated = MediaSize(width: 800, height: 384, fps: 30)
     private var framesSent = 0
 
@@ -299,6 +300,7 @@ final class PxcConnection: @unchecked Sendable {
         }
         condition.lock(); let identity = self.identity; condition.unlock()
         guard let identity else { throw TailingError.closed }
+        let supportFunction = (object["supportFunction"] as? NSNumber)?.intValue ?? 0
         let signature = try identity.sign(huid)
         let replyObject: [String: Any] = [
             "pxcVersion": "1.0.2",
@@ -308,13 +310,14 @@ final class PxcConnection: @unchecked Sendable {
             "phoneOsVersion": phone.systemVersion,
             "phoneOs": options.phoneOS,
             "package": options.clientPackage ?? phone.package,
-            "versionCode": phone.versionCode,
+            "versionCode": options.clientVersionCode ?? phone.versionCode,
             "token": 0,
             "pubkey": try identity.publicKey().base64EncodedString(),
             "encryptedHUID": signature.base64EncodedString(),
             "bluetoothName": "CarWithin",
             "supportH264IFrame": true,
-            "supportFunction": 0,
+            "supportFunction": supportFunction,
+            "supportFunctionEx": 0,
             "appVersionFingerPrint": options.fingerprint
         ]
         try reply(socket, request.command, payload: try TailingProtocol.json(replyObject))
@@ -413,8 +416,13 @@ final class PxcConnection: @unchecked Sendable {
         case Command.dataNext:
             condition.lock()
             frameRequested = true
+            frameRequests += 1
+            let count = frameRequests
             condition.broadcast()
             condition.unlock()
+            if count <= 3 || count % 60 == 0 {
+                log("\(dashboard) 仪表第 \(count) 次请求画面（0x72）")
+            }
         default:
             log(String(format: "\(dashboard) 媒体通道 TCP%d 未命名命令 %d（%d 字节）",
                        Int(port), Int(request.command), request.payload.count))

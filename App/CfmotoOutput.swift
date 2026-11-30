@@ -28,12 +28,14 @@ struct PxcProfileOptions: Equatable {
     var encoderOverride: UInt32?
     /// 仪表上报 wantFps=0 时使用的编码帧率。
     var fallbackFPS = 30
+    /// 身份回包里的版本号；本田对齐官方 App 的 100。
+    var clientVersionCode: Int?
 
     static let standard = PxcProfileOptions()
     static let sundiroNS125LA = PxcProfileOptions(
         clientPackage: "com.sundirohonda.app", phoneOS: "Android", fingerprint: "1.0.0",
         appendsVideoTimestamp: false, conditionalExtensionFlag: true, repliesClientInfoAck: true,
-        sendsSwitchFront: true, encoderOverride: 3, fallbackFPS: 24)
+        sendsSwitchFront: true, encoderOverride: 3, fallbackFPS: 24, clientVersionCode: 100)
 }
 
 struct CfmotoProfile: Equatable {
@@ -110,6 +112,7 @@ final class CfmotoOutput {
         private var cancelled = false
         private var acceptingFrames = true
         private var queued = 0
+        private var receivedFrames = 0
         private var skipping = false
         private var decoded: CVPixelBuffer?
         private var decodeError: Error?
@@ -305,8 +308,11 @@ final class CfmotoOutput {
         }
 
         func append(_ data: Data, keyframe: Bool) {
+            var firstFrame = false
             let (accepted, needsKeyframe) = lock.withLock {
                 guard !cancelled, acceptingFrames else { return (false, false) }
+                receivedFrames += 1
+                if receivedFrames == 1 { firstFrame = true }
                 if queued >= 6 {
                     let request = !skipping
                     skipping = true
@@ -317,6 +323,7 @@ final class CfmotoOutput {
                 queued += 1
                 return (true, false)
             }
+            if firstFrame { onLog("\(profile.label) 已收到 CarPlay 视频帧（首帧 \(data.count) 字节，关键帧=\(keyframe)）") }
             if needsKeyframe { requestKeyframe() }
             guard accepted else { return }
             queue.async { [self] in
