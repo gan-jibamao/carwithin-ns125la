@@ -1,7 +1,15 @@
 name: ping
 on: workflow_dispatch
 jobs:
-  ping:
+  linux:
     runs-on: ubuntu-latest
     steps:
-      - run: echo ok && uname -a
+      - run: echo ok
+  mac13:
+    runs-on: macos-13
+    steps:
+      - run: sw_vers
+  mac15:
+    runs-on: macos-15
+    steps:
+      - run: sw_vers && xcodebuild -version
