@@ -28,6 +28,7 @@ final class PxcConnection: @unchecked Sendable {
         static let querySpeed: UInt32 = 0x10690
         static let checkSN: UInt32 = 0x103e0
         static let clientInfoAck: UInt32 = 0x10040
+        static let queryTime: UInt32 = 0x10450
         static let switchFront: UInt32 = 0x201d0
         static let heartbeat: UInt32 = 0x70000000
         static let probe: UInt32 = 0x70000010
@@ -279,11 +280,18 @@ final class PxcConnection: @unchecked Sendable {
             log("\(dashboard) 仪表下发 0x00010040：\(String(data: request.payload, encoding: .utf8) ?? "")")
             try reply(socket, request.command, payload: Data())
             log("\(dashboard) → 已回 0x00010041")
+        case Command.queryTime:
+            log("\(dashboard) 仪表请求同步时间")
+            try reply(socket, request.command, payload: try Self.queryTimeReply())
         case Command.heartbeat:
             try reply(socket, request.command, payload: Data())
         default:
             log(String(format: "\(dashboard) 控制通道未命名命令 0x%08x（%d 字节）",
                        request.command, request.payload.count))
+            if options.repliesGenericControl, Self.needsGenericAck(request.command) {
+                try reply(socket, request.command, payload: Data())
+                log(String(format: "\(dashboard) → 已回 0x%08x", request.command &+ 1))
+            }
         }
     }
 
@@ -339,6 +347,35 @@ final class PxcConnection: @unchecked Sendable {
         let result: [String: Any] = ["isOk": true, "errCode": 0, "errMsg": "", "id": sn, "client_set": "easy_conn"]
         try socket.write(TailingProtocol.control(0x201c0, payload: try TailingProtocol.json(result)))
         log("\(dashboard) → SN 校验通过")
+    }
+
+    /// 车机规则：未命名的偶数命令回 cmd+1；应答（奇数）、错误/推送（0x80/0x60 段）和固定例外不回。
+    static func needsGenericAck(_ command: UInt32) -> Bool {
+        if command & 1 == 1 { return false }
+        let high = command & 0xff00_0000
+        if high == 0x8000_0000 || high == 0x6000_0000 { return false }
+        switch command {
+        case 0x0004_0010, 0x0003_0020, 0x0003_0030, 0x0003_0040, 0x0001_02b0: return false
+        default: return true
+        }
+    }
+
+    /// 仪表同步时间请求的回复，字段与官方 Carman SDK 一致。
+    static func queryTimeReply() throws -> Data {
+        let now = Date()
+        let zone = TimeZone.current
+        let utcMilliseconds = Int64((now.timeIntervalSince1970 * 1000).rounded())
+        let localMilliseconds = utcMilliseconds + Int64(zone.secondsFromGMT(for: now)) * 1000
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = zone
+        formatter.dateFormat = "dd.MM.yyyy HH:mm:ss:SSS"
+        return try TailingProtocol.json([
+            "time": utcMilliseconds,
+            "currentTime": localMilliseconds,
+            "currentTimeZone": zone.identifier,
+            "dateTime": formatter.string(from: now)
+        ])
     }
 
     /// 本田：回完采集配置后，在 10922 P2C 通道推 0x000201D0，车机才切到镜像页开始拉帧。

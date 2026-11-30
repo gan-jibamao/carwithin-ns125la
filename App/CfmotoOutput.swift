@@ -30,12 +30,15 @@ struct PxcProfileOptions: Equatable {
     var fallbackFPS = 30
     /// 身份回包里的版本号；本田对齐官方 App 的 100。
     var clientVersionCode: Int?
+    /// 对未命名的偶数命令统一回 cmd+1（本田车机依赖这个规则，不回会停摆）。
+    var repliesGenericControl = false
 
     static let standard = PxcProfileOptions()
     static let sundiroNS125LA = PxcProfileOptions(
         clientPackage: "com.sundirohonda.app", phoneOS: "Android", fingerprint: "1.0.0",
         appendsVideoTimestamp: false, conditionalExtensionFlag: true, repliesClientInfoAck: true,
-        sendsSwitchFront: true, encoderOverride: 3, fallbackFPS: 24, clientVersionCode: 100)
+        sendsSwitchFront: true, encoderOverride: 3, fallbackFPS: 24, clientVersionCode: 100,
+        repliesGenericControl: true)
 }
 
 struct CfmotoProfile: Equatable {
