@@ -19,9 +19,10 @@
 | 反向端口 | 10922 控制×2（0x00010000 / 0x00020000）、10921 媒体、10920 视频 |
 | 身份 | `0x00010010` → `0x00010011`，含 `package`、`pubkey`(X.509)、`encryptedHUID`(RSA/ECB/PKCS1) |
 | 附加 | `0x00010040` → `0x00010041` 空包 |
-| 媒体配置 | `0x0010` 800×480 @30，`encoder=3`，bitRate 4194304 → `0x0011` |
+| 媒体配置 | `0x0010` 800×480 @30，请求 `encoder=2`、`wantFps=0`、bitRate 4194304 → 回 `0x0011`，**编码字段回 3（MediaCodec），fps 按 24** |
+| 切前台 | 回完 `0x0011` 后在 10922 **P2C 通道推 `0x000201D0` SWITCH_FRONT**，车机才开始拉帧 |
 | 开流 | `0x0070` → `0x0071`；`0x0072` 逐帧拉取 |
-| 帧格式 | `[4B len = 帧长+8][H.264 Annex-B][8B 毫秒时间戳 LE]` |
+| 帧格式 | `[4B len = 帧长][H.264 Annex-B]`（NormalMode，无时间戳；MovieMode 才有 8B 尾巴） |
 
 ## 代码映射
 
@@ -37,6 +38,15 @@
 | 媒体回包 | 同上 `media()` | 第 9 字节仅在 `supportExtendProtocol != 0` 时附加 |
 
 旧 Profile（春风 5/6.2、700MT 等 13 个）全部走 `PxcProfileOptions.standard`，字节级行为不变。
+
+## 实车首轮日志（2026-12-01 02:21，iPhone 14 Pro + NS125LA）
+
+结论：MFi 身份、CarPlay 本机会话、10930 探测、10922 身份、`0x10040` 应答、10921 配置与开流**全部通过**；
+卡在**没有 `0x0072` 逐帧请求** —— 参考实现回完配置后会补发 `0x000201D0 SWITCH_FRONT` 把仪表切到镜像页，
+CarWithin 首版没有这一步。同时确认请求里 `encoder=2`、`wantFps=0`，参考实现固定回 3 / 按 24fps 编。
+
+修复：`PxcProfileOptions` 增加 `sendsSwitchFront`、`encoderOverride`、`fallbackFPS`；
+`PxcConnection` 记录 10922 上收到 `0x00020000` 的 P2C 通道，在配置回包后补发 SWITCH_FRONT。
 
 ## 实车验收日志检查点
 

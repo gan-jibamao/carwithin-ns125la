@@ -71,8 +71,8 @@ enum MotorcycleProfile: String, CaseIterable {
     }
     var pxcProfile: CfmotoProfile {
         if self == .sundiroNS125LA {
-            // 实车协商值：800×480 @30，仪表请求 4 194 304 bit/s。
-            return .init(width: 800, height: 480, fps: 30, bitrate: 4_194_304,
+            // 实车：800×480，wantFps=0，按 24 FPS 编；bitRate 请求 4 194 304。
+            return .init(width: 800, height: 480, fps: 24, bitrate: 4_194_304,
                          label: title, discoversEasyConn: true, options: .sundiroNS125LA)
         }
         return .init(width: width, height: height, fps: 30, bitrate: 3_500_000, label: title, discoversEasyConn: true)

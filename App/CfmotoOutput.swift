@@ -22,11 +22,18 @@ struct PxcProfileOptions: Equatable {
     var conditionalExtensionFlag = false
     /// 只有新车型（本田）才补 0x00010040 的应答；旧 Profile 保持原状，避免回归。
     var repliesClientInfoAck = false
+    /// 本田要手机在 10922 P2C 通道主动推 0x000201D0，车机才切到镜像页并开始逐帧拉流。
+    var sendsSwitchFront = false
+    /// 仪表请求里的 encoder 只是建议值；本田实测要回 3（MediaCodec 硬编码）。
+    var encoderOverride: UInt32?
+    /// 仪表上报 wantFps=0 时使用的编码帧率。
+    var fallbackFPS = 30
 
     static let standard = PxcProfileOptions()
     static let sundiroNS125LA = PxcProfileOptions(
         clientPackage: "com.sundirohonda.app", phoneOS: "Android", fingerprint: "1.0.0",
-        appendsVideoTimestamp: true, conditionalExtensionFlag: true, repliesClientInfoAck: true)
+        appendsVideoTimestamp: false, conditionalExtensionFlag: true, repliesClientInfoAck: true,
+        sendsSwitchFront: true, encoderOverride: 3, fallbackFPS: 24)
 }
 
 struct CfmotoProfile: Equatable {
