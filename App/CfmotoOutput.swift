@@ -32,13 +32,15 @@ struct PxcProfileOptions: Equatable {
     var clientVersionCode: Int?
     /// 对未命名的偶数命令统一回 cmd+1（本田车机依赖这个规则，不回会停摆）。
     var repliesGenericControl = false
+    /// 首帧播出后再补一次 SWITCH_FRONT，部分固件要第二次才切到镜像页。
+    var resendsSwitchFrontAfterFirstFrame = false
 
     static let standard = PxcProfileOptions()
     static let sundiroNS125LA = PxcProfileOptions(
         clientPackage: "com.sundirohonda.app", phoneOS: "Android", fingerprint: "1.0.0",
         appendsVideoTimestamp: false, conditionalExtensionFlag: true, repliesClientInfoAck: true,
         sendsSwitchFront: true, encoderOverride: 3, fallbackFPS: 24, clientVersionCode: 100,
-        repliesGenericControl: true)
+        repliesGenericControl: true, resendsSwitchFrontAfterFirstFrame: true)
 }
 
 struct CfmotoProfile: Equatable {
@@ -218,13 +220,13 @@ final class CfmotoOutput {
                                     }
                                 }
                                 guard let recovered else { throw TailingError.timeout("等待 H.264 编码画面") }
-                                try conn.sendH264(recovered.data)
+                                try conn.sendH264(recovered.data, keyframe: recovered.isKeyframe)
                                 retryAttempt = 0; disconnectedSince = nil
                                 first = false
                                 report("正在投屏 · \(encodeWidth)×\(encodeHeight) · H.264")
                                 continue
                             }
-                            try conn.sendH264(result.data)
+                            try conn.sendH264(result.data, keyframe: result.isKeyframe)
                             retryAttempt = 0; disconnectedSince = nil
                             first = false
                             report("正在投屏 · \(encodeWidth)×\(encodeHeight) · H.264")

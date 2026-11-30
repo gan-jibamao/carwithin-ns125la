@@ -479,7 +479,7 @@ final class PxcConnection: @unchecked Sendable {
         frameRequested = false
     }
 
-    func sendH264(_ accessUnit: Data) throws {
+    func sendH264(_ accessUnit: Data, keyframe: Bool = false) throws {
         guard accessUnit.count > 4, accessUnit.count <= 8 * 1_024 * 1_024,
               accessUnit.prefix(4) == Data([0, 0, 0, 1]) else {
             throw TailingError.protocolFailure("H.264 Annex B 帧无效或过长")
@@ -505,8 +505,15 @@ final class PxcConnection: @unchecked Sendable {
         let count = framesSent + 1
         framesSent = count
         condition.unlock()
-        if count <= 5 || count % 60 == 0 {
+        if count <= 3 {
+            let head = accessUnit.prefix(8).map { String(format: "%02x", $0) }.joined(separator: " ")
+            log("\(dashboard) 第 \(count) 帧 \(accessUnit.count) 字节 关键帧=\(keyframe) 头=[\(head)]")
+        } else if count % 60 == 0 {
             log("\(dashboard) 第 \(count) 帧 \(accessUnit.count) 字节 已送")
+        }
+        if count == 1, options.resendsSwitchFrontAfterFirstFrame {
+            condition.lock(); let target = p2cChannel; condition.unlock()
+            if let target { try sendSwitchFront(target) }
         }
     }
 
